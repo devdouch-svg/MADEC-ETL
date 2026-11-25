@@ -1,0 +1,16 @@
+services:
+  etl-products:
+    build: .
+    container_name: mymadec-etl-products-1
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MSSQL_HOST: mssql
+      MSSQL_PORT: "1433"
+    networks:
+      - madec-net
+
+networks:
+  madec-net:
+    external: true
+    name: ${MSSQL_DOCKER_NETWORK:-madec-net}
