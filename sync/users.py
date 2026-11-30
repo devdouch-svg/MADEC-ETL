@@ -34,8 +34,10 @@ def _resolve_email(row: dict, login: str) -> str | None:
 def to_user_item(row: dict) -> dict:
     """Map intermediate USERS columns onto the backend bulk payload.
 
-    EMAIL is preferred when present. Otherwise USER_LOGIN is used only if it
-    already looks like an address. Role falls back to DEFAULT_USER_ROLE.
+    USER_LOGIN is the unique login (client requirement) and is sent as
+    user_login. MATRICULE stays the HR code when present; otherwise falls
+    back to USER_LOGIN. EMAIL is preferred when present; otherwise
+    USER_LOGIN is used only if it looks like an address.
     """
     login = (row.get("USER_LOGIN") or "").strip()
     matricule = (row.get("MATRICULE") or "").strip() or login
@@ -43,6 +45,7 @@ def to_user_item(row: dict) -> dict:
     agence = row.get("AGENCE")
     return {
         "matricule": matricule,
+        "user_login": login or None,
         "first_name": first_name,
         "last_name": last_name,
         "email": _resolve_email(row, login),

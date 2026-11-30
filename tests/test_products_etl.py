@@ -351,6 +351,7 @@ def test_to_user_item_maps_staging_columns():
     )
     assert item == {
         "matricule": "A12345",
+        "user_login": "elhoucine",
         "first_name": "Hassan",
         "last_name": "Alaoui",
         "email": "hassan.alaoui@madec.ma",
@@ -375,6 +376,7 @@ def test_to_user_item_uses_login_as_email_and_matricule():
         }
     )
     assert item["matricule"] == "hassan@madec.ma"
+    assert item["user_login"] == "hassan@madec.ma"
     assert item["email"] == "hassan@madec.ma"
     assert item["first_name"] == "Hassan"
     assert item["last_name"] == ""
@@ -393,6 +395,22 @@ def test_to_user_item_prefers_email_column_over_login():
     )
     assert item["email"] == "mohamed.diffaa@madec.ma"
     assert item["matricule"] == "101884"
+    assert item["user_login"] == "MOHAMED.DIFFAA"
+
+
+def test_to_user_item_sends_user_login_not_matricule_as_login():
+    """Client: USER_LOGIN is the unique login, not MATRICULE."""
+    item = to_user_item(
+        {
+            "USER_LOGIN": "MOHAMED.DIFFAA",
+            "USER_NAME": "MOHAMED LARBI DIFFAA",
+            "MATRICULE": "101918",
+            "HOLD": 0,
+        }
+    )
+    assert item["user_login"] == "MOHAMED.DIFFAA"
+    assert item["matricule"] == "101918"
+    assert item["user_login"] != item["matricule"]
 
 
 # ── ensure_schema ────────────────────────────────────────────────────────────
