@@ -39,6 +39,7 @@ def test_odbc_connect_string_driver18():
         MSSQL_USER="u",
         MSSQL_PASSWORD="p",
         MSSQL_DRIVER="ODBC Driver 18 for SQL Server",
+        MSSQL_TRUST_SERVER_CERTIFICATE=False,
         SERVICE_TOKEN="tok",
     )
     cs = s.odbc_connect_string
