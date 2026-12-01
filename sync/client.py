@@ -13,6 +13,24 @@ logger = logging.getLogger("etl.client")
 RETRY_DELAYS = (1, 2, 4)
 
 
+def _error_summary(resp: httpx.Response) -> str:
+    """Describe a 4xx without logging echoed input (names, e-mails, passwords)."""
+    try:
+        detail = resp.json().get("detail")
+    except (ValueError, AttributeError):
+        return f"({len(resp.content)} bytes)"
+    if isinstance(detail, list):
+        errors = [
+            f"{'.'.join(str(p) for p in e.get('loc', []))}: {e.get('type', '?')}"
+            for e in detail[:20]
+            if isinstance(e, dict)
+        ]
+        return "; ".join(errors) or f"({len(detail)} errors)"
+    if isinstance(detail, str):
+        return detail[:200]
+    return f"({len(resp.content)} bytes)"
+
+
 class BackendClient:
     def __init__(self) -> None:
         self.base = settings.BACKEND_URL.rstrip("/")
@@ -39,7 +57,7 @@ class BackendClient:
                         method,
                         path,
                         exc.response.status_code,
-                        exc.response.text[:1000],
+                        _error_summary(exc.response),
                     )
                     raise
                 last_exc = exc

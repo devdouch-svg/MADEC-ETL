@@ -1,0 +1,23 @@
+name: security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y unixodbc
+      - run: pip install -r requirements.txt pytest pip-audit
+      - run: pytest -q
+      - run: pip-audit -r requirements.txt

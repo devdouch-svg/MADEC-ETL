@@ -22,7 +22,7 @@ _fake_pyodbc.Connection = object
 sys.modules.setdefault("pyodbc", _fake_pyodbc)
 
 from config import Settings  # noqa: E402
-from sync.client import BackendClient, RETRY_DELAYS  # noqa: E402
+from sync.client import BackendClient, RETRY_DELAYS, _error_summary  # noqa: E402
 from sync import products as products_mod  # noqa: E402
 from sync.users import to_user_item  # noqa: E402
 from db import intermediate as db_mod  # noqa: E402
@@ -45,7 +45,7 @@ def test_odbc_connect_string_driver18():
     assert "DRIVER={ODBC Driver 18 for SQL Server}" in cs
     assert "SERVER=db.local,1433" in cs
     assert "DATABASE=mid" in cs
-    assert "TrustServerCertificate=yes" in cs
+    assert "TrustServerCertificate=no" in cs
     assert "Encrypt=yes" in cs
 
 
@@ -442,3 +442,40 @@ def test_ensure_schema_missing_table():
 def test_run_products_sync_swallows_errors():
     with patch.object(products_mod, "sync_products", side_effect=RuntimeError("boom")):
         run_products_sync()  # must not raise
+
+
+# -- security ----------------------------------------------------------------
+
+def test_odbc_password_cannot_inject_attributes():
+    s = Settings(MSSQL_PASSWORD="a};Encrypt=no;x={", MSSQL_USER="u", SERVICE_TOKEN="tok")
+    assert "PWD={a}};Encrypt=no;x={};" in s.odbc_connect_string
+
+
+def test_trust_server_certificate_is_opt_in():
+    s = Settings(MSSQL_TRUST_SERVER_CERTIFICATE=True, SERVICE_TOKEN="tok")
+    assert "TrustServerCertificate=yes" in s.odbc_connect_string
+
+
+@pytest.mark.parametrize(
+    "url", ["https://api.example.com/api/v1", "http://localhost:8000/api/v1", "http://127.0.0.1/x"]
+)
+def test_backend_url_accepted(url):
+    Settings(BACKEND_URL=url, ALLOW_INSECURE_HTTP=False).check_backend_url()
+
+
+@pytest.mark.parametrize(
+    "url", ["http://api.example.com", "http://localhost.evil.com", "http://localhost@evil.com", "ftp://x", ""]
+)
+def test_backend_url_rejected(url):
+    with pytest.raises(ValueError):
+        Settings(BACKEND_URL=url, ALLOW_INSECURE_HTTP=False).check_backend_url()
+
+
+def test_error_summary_omits_echoed_input():
+    resp = httpx.Response(
+        422,
+        json={"detail": [{"loc": ["body", "items", 0, "email"], "type": "value_error", "input": "secret@x.ma"}]},
+    )
+    summary = _error_summary(resp)
+    assert "body.items.0.email: value_error" in summary
+    assert "secret@x.ma" not in summary

@@ -23,13 +23,16 @@ def main() -> None:
 
     logger.info("My Madec products ETL starting — backend %s", settings.BACKEND_URL)
 
-    if settings.BACKEND_URL.startswith("http://") and not any(
-        h in settings.BACKEND_URL for h in ("localhost", "127.0.0.1")
-    ):
-        logger.warning(
-            "SECURITY: BACKEND_URL uses plain HTTP to a remote host — the service token "
-            "is transmitted in clear. Use HTTPS in production."
-        )
+    try:
+        settings.check_backend_url()
+    except ValueError as exc:
+        logger.error("SECURITY: %s", exc)
+        sys.exit(1)
+
+    if settings.BACKEND_URL.startswith("http://"):
+        logger.warning("SECURITY: BACKEND_URL uses plain HTTP; use HTTPS in production.")
+    if settings.MSSQL_USER.lower() == "sa":
+        logger.warning("SECURITY: MSSQL_USER is 'sa'; use a restricted database account.")
 
     ensure_schema()
 

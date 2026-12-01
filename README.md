@@ -203,11 +203,13 @@ Fichier attendu à la racine du projet : **`.env`** (copié depuis `.env.example
 | `MSSQL_HOST` | oui | `localhost` | Hôte SQL Server (IP, DNS, ou nom d’instance) |
 | `MSSQL_PORT` | oui | `1433` | Port TCP SQL Server |
 | `MSSQL_DATABASE` | oui | `mymadec_intermediate` | Nom de la base intermédiaire |
-| `MSSQL_USER` | oui | `sa` | Utilisateur SQL (authentification SQL) |
+| `MSSQL_USER` | oui | — | Utilisateur SQL (authentification SQL), compte limité, jamais `sa` |
 | `MSSQL_PASSWORD` | oui | — | Mot de passe SQL |
 | `MSSQL_DRIVER` | oui | `ODBC Driver 18 for SQL Server` | Nom exact du pilote ODBC. Si `SQL Server` (ancien), le TLS est désactivé (`Encrypt=no`) |
 | `BACKEND_URL` | oui | `http://localhost:8000/api/v1` | Base URL de l’API (avec `/api/v1`) |
 | `SERVICE_TOKEN` | oui | — | Jeton Bearer ETL |
+| `ALLOW_INSECURE_HTTP` | non | `false` | Autorise `http://` vers un hôte distant (réseau privé de confiance uniquement) |
+| `MSSQL_TRUST_SERVER_CERTIFICATE` | non | `false` | `true` pour un SQL Server à certificat auto-signé (réseau de confiance) |
 | `SYNC_INTERVAL_MINUTES` | non | `60` | Fréquence de sync (minutes) |
 | `RUN_ON_START` | non | `true` | Sync au démarrage |
 | `MSSQL_DOCKER_NETWORK` | non | `madec-net` | Réseau Docker externe (compose uniquement) |
@@ -235,11 +237,15 @@ RUN_ON_START=true
 MSSQL_HOST=mssql
 MSSQL_PORT=1433
 MSSQL_DATABASE=mymadec_intermediate
-MSSQL_USER=sa
+MSSQL_USER=etl_products
 MSSQL_PASSWORD=********
 MSSQL_DRIVER=ODBC Driver 18 for SQL Server
+# conteneur SQL à certificat auto-signé, réseau Docker privé
+MSSQL_TRUST_SERVER_CERTIFICATE=true
 
 BACKEND_URL=http://backend-api-1:8000/api/v1
+# HTTP accepté ici uniquement parce que le trafic reste dans le réseau Docker
+ALLOW_INSECURE_HTTP=true
 SERVICE_TOKEN=********
 
 SYNC_INTERVAL_MINUTES=60
@@ -255,12 +261,14 @@ DRIVER={ODBC Driver 18 for SQL Server};
 SERVER=<MSSQL_HOST>,<MSSQL_PORT>;
 DATABASE=<MSSQL_DATABASE>;
 UID=<MSSQL_USER>;PWD=<MSSQL_PASSWORD>;
-TrustServerCertificate=yes;Encrypt=yes;
+TrustServerCertificate=no;Encrypt=yes;
 ```
+
+`UID` et `PWD` sont placés entre accolades. `TrustServerCertificate=yes` seulement si `MSSQL_TRUST_SERVER_CERTIFICATE=true`.
 
 > Instance nommée SQL Server (Windows) : si vous utilisez `HOST\INSTANCE`, adapter `MSSQL_HOST` / le port selon votre configuration SQL (souvent le navigateur SQL ou un port fixe). Le format utilisé ici est `SERVER=hôte,port`.
 
-> En production, utiliser **HTTPS** pour `BACKEND_URL`. Un avertissement est émis si une URL `http://` pointe vers un hôte distant (le jeton circule alors en clair).
+> `BACKEND_URL` doit être en **HTTPS** pour un hôte distant : le service refuse de démarrer sinon, sauf `ALLOW_INSECURE_HTTP=true` (le jeton circule alors en clair).
 
 ---
 
@@ -506,7 +514,7 @@ my-madec-etl-products-sync/
 ## Comportement au démarrage
 
 1. Vérifie que `SERVICE_TOKEN` est défini (sinon code de sortie `1`)
-2. Avertit si `BACKEND_URL` est en HTTP vers un hôte non local
+2. Refuse de démarrer si `BACKEND_URL` est en HTTP vers un hôte non local (sauf `ALLOW_INSECURE_HTTP=true`)
 3. Vérifie la présence de la table `PRODUCT` dans `MSSQL_DATABASE`
 4. Appelle `GET /sync/health` sur le backend (échec → exit `1`)
 5. Si `RUN_ON_START=true`, lance une synchronisation immédiate
@@ -594,7 +602,7 @@ SELECT COUNT(*) AS done FROM PRODUCT WHERE PROGRESSLEVEL = 10;
 
 | Point | Recommandation |
 |-------|----------------|
-| `BACKEND_URL` | Préférer **HTTPS** en production |
+| `BACKEND_URL` | **HTTPS** obligatoire hors localhost |
 | Pare-feu Windows | Autoriser sortant TCP vers le port SQL et le port API |
 | SQL Server | Activer TCP/IP dans le **SQL Server Configuration Manager** ; vérifier que le port `1433` (ou custom) écoute |
 | Jeton | Ne pas committer `.env` (déjà ignoré par `.gitignore`) |
