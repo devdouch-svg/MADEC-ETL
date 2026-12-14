@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
@@ -46,6 +48,9 @@ ASSABIL_STATUS_MAP: dict[str, str] = {
 }
 
 
+_DAMAGED_PICKED_UP = re.compile(r"^(?:commande )?r\S{1,3}cup\S{1,3}r\S{0,4}$")
+
+
 def _parse_dt(value: str | None) -> datetime:
     if not value:
         return datetime.now()
@@ -66,23 +71,12 @@ def _text(value: Any, fallback: str = "") -> str:
 
 
 def _normalize_status(value: Any) -> str:
-    text = _text(value).casefold()
-    replacements = {
-        "é": "e",
-        "è": "e",
-        "ê": "e",
-        "à": "a",
-        "â": "a",
-        "ù": "u",
-        "û": "u",
-        "ô": "o",
-        "î": "i",
-        "ï": "i",
-        "ç": "c",
-    }
-    for src, dst in replacements.items():
-        text = text.replace(src, dst)
-    return " ".join(text.split())
+    # NFKD also covers accents stored as separate combining characters.
+    decomposed = unicodedata.normalize("NFKD", _text(value).casefold())
+    text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    text = " ".join(text.split())
+    # "récupéré" whose accents were damaged by the DB code page ("r?cup?r?", "rÃ©cupÃ©rÃ©")
+    return _DAMAGED_PICKED_UP.sub("commande recupere", text)
 
 
 def resolve_assabil_status(status: Any) -> str | None:
@@ -117,7 +111,11 @@ def _insert_order(conn, order: dict) -> int:
     PROGRESSLEVEL stays 0 on header and lines so Assabil can pick the new
     demande up and later move it to 10 from their interface.
     """
-    login = _text(order.get("user_matricule"), _text(order.get("user_id"), "unknown"))
+    # SORDER.LOGIN is Assabil's USER_LOGIN; the matricule is not unique.
+    login = _text(
+        order.get("user_login"),
+        _text(order.get("user_matricule"), _text(order.get("user_id"), "unknown")),
+    )
     code = _text(order["sorder_code"])[:100]
     now = datetime.now()
     inserted = fetchall(
