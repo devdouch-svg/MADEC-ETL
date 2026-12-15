@@ -480,3 +480,20 @@ def test_error_summary_omits_echoed_input():
     summary = _error_summary(resp)
     assert "body.items.0.email: value_error" in summary
     assert "secret@x.ma" not in summary
+
+
+def test_picked_up_status_survives_accent_damage():
+    import unicodedata
+
+    from sync.orders import resolve_assabil_status
+
+    label = "Commande récupéré"
+    for value in (
+        label,
+        unicodedata.normalize("NFD", label),
+        "Commande r?cup?r?",
+        label.encode("utf-8").decode("cp1252"),
+        "Récupéré",
+    ):
+        assert resolve_assabil_status(value) == "delivered", repr(value)
+    assert resolve_assabil_status("Commande en retard") is None
