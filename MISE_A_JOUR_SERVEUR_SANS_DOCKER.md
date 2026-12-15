@@ -15,9 +15,20 @@ git pull origin main
 .\.venv\Scripts\python verify_update.py --tests
 ```
 
-Le `.env` n'est jamais écrasé par `git pull` (il n'est pas versionné) et aucune nouvelle variable n'est nécessaire.
+Le `.env` n'est jamais écrasé par `git pull` (il n'est pas versionné) et aucune nouvelle variable n'est obligatoire, sous réserve des règles de sécurité ci-dessous.
 
 Puis redémarrer le service qui lance `python main.py` (NSSM : `nssm restart <nom-du-service>`, ou tâche planifiée / terminal).
+
+## Règles de sécurité de cette version (à connaître avant de redémarrer)
+
+Cette version inclut le durcissement `security/audit-fixes`. Si le `.env` du serveur ne les respecte pas, l'ETL refuse de démarrer :
+
+| Variable | Règle |
+|----------|-------|
+| `BACKEND_URL` | `https://...` obligatoire, sauf `localhost`/`127.0.0.1`. Pour un backend en `http://` sur un réseau privé de confiance, ajouter `ALLOW_INSECURE_HTTP=true` |
+| `MSSQL_TRUST_SERVER_CERTIFICATE` | `false` par défaut : le certificat de SQL Server est vérifié. Pour un certificat auto-signé sur un réseau de confiance, mettre `true` |
+
+`verify_update.py` signale ces deux cas (`BACKEND_URL accepted`, et un indice si le certificat SQL est refusé).
 
 ## 2. Ce que `verify_update.py` contrôle
 

@@ -36,6 +36,15 @@ def main() -> int:
           "copy it from the admin 'Sync ETL' page")
     check(bool(settings.MSSQL_PASSWORD), "MSSQL_PASSWORD is set in .env")
 
+    # Security rules (main.py refuses to start otherwise): https for a remote backend.
+    check_url = getattr(settings, "check_backend_url", None)
+    if check_url:
+        try:
+            check_url()
+            check(True, "BACKEND_URL accepted (https, localhost, or ALLOW_INSECURE_HTTP=true)")
+        except ValueError as error:
+            check(False, "BACKEND_URL accepted", f"{error}")
+
     # SQL Server (intermediate database)
     try:
         from db.intermediate import REQUIRED_TABLES, connect, fetchall
@@ -54,7 +63,10 @@ def main() -> int:
                     row = fetchall(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE PROGRESSLEVEL = 0")[0]
                     print(f"       waiting for export in {table}: {row['n']}")
     except pyodbc.Error as error:
-        check(False, "SQL Server reachable", str(error)[:200])
+        detail = str(error)[:200]
+        if "certificate" in str(error).lower():
+            detail += "  | self-signed SQL Server certificate? set MSSQL_TRUST_SERVER_CERTIFICATE=true in .env"
+        check(False, "SQL Server reachable", detail)
     except Exception as error:  # noqa: BLE001
         check(False, "SQL Server check", repr(error)[:200])
 
